@@ -275,13 +275,13 @@ func renderValueEntry(b *strings.Builder, p diffPalette, sign, color, key, value
 		color = p.dim
 	}
 	lines := strings.Split(value, "\n")
-	b.WriteString(p.paint(color, sign+key+"=") + lines[0] + "\n")
+	b.WriteString(p.paint(color, sign+key+"=") + highlightStorePath(p, lines[0]) + "\n")
 	for _, line := range lines[1:] {
 		c := color
 		if line == "" {
 			c = p.dim
 		}
-		b.WriteString(p.paint(c, "  "+sign+" ") + line + "\n")
+		b.WriteString(p.paint(c, "  "+sign+" ") + highlightStorePath(p, line) + "\n")
 	}
 }
 
@@ -294,14 +294,14 @@ func renderModifiedEntry(b *strings.Builder, p diffPalette, key, oldVal, newVal 
 		if line == "" {
 			c = p.dim
 		}
-		b.WriteString(p.paint(c, "  - ") + line + "\n")
+		b.WriteString(p.paint(c, "  - ") + highlightStorePath(p, line) + "\n")
 	}
 	for _, line := range strings.Split(newVal, "\n") {
 		c := p.add
 		if line == "" {
 			c = p.dim
 		}
-		b.WriteString(p.paint(c, "  + ") + line + "\n")
+		b.WriteString(p.paint(c, "  + ") + highlightStorePath(p, line) + "\n")
 	}
 }
 
@@ -341,23 +341,29 @@ func splitStoreName(base string) (name, version string) {
 	return base, ""
 }
 
-// renderListElem writes one "  + elem" / "  - elem" line. Nix store paths get
-// the "/nix/store/" prefix in the official Nix color, the digest dimmed, and
-// the package name and version highlighted separately.
-func renderListElem(b *strings.Builder, p diffPalette, sign, color, elem string) {
-	prefix := p.paint(color, "  "+sign+" ")
-	if m := nixStoreRe.FindStringSubmatch(elem); m != nil {
-		base, sub := m[3], ""
-		if i := strings.IndexByte(base, '/'); i >= 0 {
-			base, sub = base[:i], base[i:]
-		}
-		name, version := splitStoreName(base)
-		line := prefix + p.paint(p.nix, m[1]) + p.paint(p.dim, m[2]) + "-" + p.paint(p.name, name)
-		if version != "" {
-			line += "-" + p.paint(p.version, version)
-		}
-		b.WriteString(line + sub + "\n")
-		return
+// highlightStorePath returns s unchanged unless it starts with /nix/store/,
+// in which case the store path is highlighted: the "/nix/store/" prefix in the
+// official Nix color, the digest dimmed, and the package name and version
+// highlighted separately. With a plain palette it returns s unchanged.
+func highlightStorePath(p diffPalette, s string) string {
+	m := nixStoreRe.FindStringSubmatch(s)
+	if m == nil {
+		return s
 	}
-	b.WriteString(prefix + elem + "\n")
+	base, sub := m[3], ""
+	if i := strings.IndexByte(base, '/'); i >= 0 {
+		base, sub = base[:i], base[i:]
+	}
+	name, version := splitStoreName(base)
+	out := p.paint(p.nix, m[1]) + p.paint(p.dim, m[2]) + "-" + p.paint(p.name, name)
+	if version != "" {
+		out += "-" + p.paint(p.version, version)
+	}
+	return out + sub
+}
+
+// renderListElem writes one "  + elem" / "  - elem" line. Nix store path
+// elements are highlighted via highlightStorePath.
+func renderListElem(b *strings.Builder, p diffPalette, sign, color, elem string) {
+	b.WriteString(p.paint(color, "  "+sign+" ") + highlightStorePath(p, elem) + "\n")
 }

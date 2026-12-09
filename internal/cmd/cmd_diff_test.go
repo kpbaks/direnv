@@ -192,6 +192,38 @@ func TestRenderEnvDiffSpaceDelimitedInputs(t *testing.T) {
 	}
 }
 
+func TestRenderEnvDiffStorePathValue(t *testing.T) {
+	p := diffPalette{add: "\033[32m", del: "\033[31m", mod: "\033[33m", dim: "\033[2m", nix: "\033[38;2;126;186;228m", name: "\033[36m", version: "\033[35m", reset: "\033[0m"}
+	storePath := "/nix/store/iqq9yz2yrcrzsn52h3vkkz72i92h1zds-go-1.26.8"
+	highlighted := "\033[38;2;126;186;228m/nix/store/\033[0m" +
+		"\033[2miqq9yz2yrcrzsn52h3vkkz72i92h1zds\033[0m" +
+		"-\033[36mgo\033[0m-\033[35m1.26.8\033[0m"
+
+	// modified var whose new value is a store path
+	e1 := Env{"OUT": "/old"}
+	e2 := Env{"OUT": storePath}
+	got := renderEnvDiff(BuildEnvDiff(e1, e2), p)
+	want := "\033[33m~OUT\033[0m\n" +
+		"\033[31m  - \033[0m/old\n" +
+		"\033[32m  + \033[0m" + highlighted + "\n"
+	if got != want {
+		t.Errorf("got:\n%q\nwant:\n%q", got, want)
+	}
+
+	// added var whose value is a store path
+	got = renderEnvDiff(BuildEnvDiff(Env{}, e2), p)
+	want = "\033[32m+OUT=\033[0m" + highlighted + "\n"
+	if got != want {
+		t.Errorf("got:\n%q\nwant:\n%q", got, want)
+	}
+
+	// plain palette: value rendered unchanged
+	got = renderEnvDiff(BuildEnvDiff(Env{}, e2), plainDiffPalette)
+	if want := "+OUT=" + storePath + "\n"; got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 func TestSplitStoreName(t *testing.T) {
 	cases := []struct{ in, name, version string }{
 		{"go-1.26.8", "go", "1.26.8"},
