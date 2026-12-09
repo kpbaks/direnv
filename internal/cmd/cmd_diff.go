@@ -94,12 +94,14 @@ func loadDotenvFile(path string, base Env) (Env, error) {
 // diffPalette holds the ANSI colors used to render a diff. The zero value
 // renders plain text.
 type diffPalette struct {
-	add   string
-	del   string
-	mod   string
-	dim   string
-	nix   string
-	reset string
+	add     string
+	del     string
+	mod     string
+	dim     string
+	nix     string
+	name    string
+	version string
+	reset   string
 }
 
 var plainDiffPalette = diffPalette{}
@@ -112,12 +114,14 @@ func newDiffPalette(env Env, config *Config) diffPalette {
 		return plainDiffPalette
 	}
 	return diffPalette{
-		add:   "\033[32m",               // green
-		del:   errorColor,               // red
-		mod:   "\033[33m",               // yellow
-		dim:   "\033[2m",                // dim
-		nix:   "\033[38;2;126;186;228m", // official Nix light blue #7EBAE4
-		reset: clearColor,
+		add:     "\033[32m",               // green
+		del:     errorColor,               // red
+		mod:     "\033[33m",               // yellow
+		dim:     "\033[2m",                // dim
+		nix:     "\033[38;2;126;186;228m", // official Nix light blue #7EBAE4
+		name:    "\033[36m",               // cyan
+		version: "\033[35m",               // magenta
+		reset:   clearColor,
 	}
 }
 
@@ -320,16 +324,39 @@ func renderListEntry(b *strings.Builder, p diffPalette, sign, color, key string,
 	}
 }
 
-// nixStoreRe matches /nix/store/<32-char base32 digest>-<name> paths. The
+// nixStoreRe matches /nix/store/<32-char base32 digest>-<basename> paths. The
 // digest uses the Nix base32 alphabet (no e, o, t, u).
-var nixStoreRe = regexp.MustCompile(`^(/nix/store/)([0-9abcdfghijklmnpqrsvwxyz]{32})(-.*)$`)
+var nixStoreRe = regexp.MustCompile(`^(/nix/store/)([0-9abcdfghijklmnpqrsvwxyz]{32})-(.+)$`)
+
+// splitStoreName splits a store path basename "name-version" into name and
+// version. Following the Nix convention, the version starts at the first
+// dash followed by a digit (the package name itself may contain dashes);
+// otherwise the whole basename is the name.
+func splitStoreName(base string) (name, version string) {
+	for i := 0; i < len(base); i++ {
+		if base[i] == '-' && i+1 < len(base) && base[i+1] >= '0' && base[i+1] <= '9' {
+			return base[:i], base[i+1:]
+		}
+	}
+	return base, ""
+}
 
 // renderListElem writes one "  + elem" / "  - elem" line. Nix store paths get
-// the "/nix/store/" prefix in the official Nix color and the digest dimmed.
+// the "/nix/store/" prefix in the official Nix color, the digest dimmed, and
+// the package name and version highlighted separately.
 func renderListElem(b *strings.Builder, p diffPalette, sign, color, elem string) {
 	prefix := p.paint(color, "  "+sign+" ")
 	if m := nixStoreRe.FindStringSubmatch(elem); m != nil {
-		b.WriteString(prefix + p.paint(p.nix, m[1]) + p.paint(p.dim, m[2]) + m[3] + "\n")
+		base, sub := m[3], ""
+		if i := strings.IndexByte(base, '/'); i >= 0 {
+			base, sub = base[:i], base[i:]
+		}
+		name, version := splitStoreName(base)
+		line := prefix + p.paint(p.nix, m[1]) + p.paint(p.dim, m[2]) + "-" + p.paint(p.name, name)
+		if version != "" {
+			line += "-" + p.paint(p.version, version)
+		}
+		b.WriteString(line + sub + "\n")
 		return
 	}
 	b.WriteString(prefix + elem + "\n")

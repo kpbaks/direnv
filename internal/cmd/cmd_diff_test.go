@@ -130,7 +130,7 @@ func TestRenderEnvDiffColor(t *testing.T) {
 }
 
 func TestRenderEnvDiffNixStore(t *testing.T) {
-	p := diffPalette{add: "\033[32m", del: "\033[31m", mod: "\033[33m", dim: "\033[2m", nix: "\033[38;2;126;186;228m", reset: "\033[0m"}
+	p := diffPalette{add: "\033[32m", del: "\033[31m", mod: "\033[33m", dim: "\033[2m", nix: "\033[38;2;126;186;228m", name: "\033[36m", version: "\033[35m", reset: "\033[0m"}
 	nixPath := "/nix/store/iqq9yz2yrcrzsn52h3vkkz72i92h1zds-go-1.26.8/bin"
 	e1 := Env{"PATH": "/usr/bin"}
 	e2 := Env{"PATH": "/usr/bin:" + nixPath}
@@ -140,7 +140,22 @@ func TestRenderEnvDiffNixStore(t *testing.T) {
 		"\033[32m  + \033[0m" +
 		"\033[38;2;126;186;228m/nix/store/\033[0m" +
 		"\033[2miqq9yz2yrcrzsn52h3vkkz72i92h1zds\033[0m" +
-		"-go-1.26.8/bin\n"
+		"-\033[36mgo\033[0m" +
+		"-\033[35m1.26.8\033[0m" +
+		"/bin\n"
+	if got != want {
+		t.Errorf("got:\n%q\nwant:\n%q", got, want)
+	}
+
+	// no version in the basename: whole basename is the name
+	noVer := "/nix/store/iqq9yz2yrcrzsn52h3vkkz72i92h1zds-pkg-a/lib"
+	got = renderEnvDiff(BuildEnvDiff(Env{"PATH": "/usr/bin"}, Env{"PATH": "/usr/bin:" + noVer}), p)
+	want = "\033[33m~PATH (1 added)\033[0m\n" +
+		"\033[32m  + \033[0m" +
+		"\033[38;2;126;186;228m/nix/store/\033[0m" +
+		"\033[2miqq9yz2yrcrzsn52h3vkkz72i92h1zds\033[0m" +
+		"-\033[36mpkg-a\033[0m" +
+		"/lib\n"
 	if got != want {
 		t.Errorf("got:\n%q\nwant:\n%q", got, want)
 	}
@@ -174,6 +189,21 @@ func TestRenderEnvDiffSpaceDelimitedInputs(t *testing.T) {
 	}
 	if d := listDelimiterFor("PATH"); d != ':' {
 		t.Errorf("expected ':' delimiter for PATH, got %q", d)
+	}
+}
+
+func TestSplitStoreName(t *testing.T) {
+	cases := []struct{ in, name, version string }{
+		{"go-1.26.8", "go", "1.26.8"},
+		{"pkg-a", "pkg-a", ""},
+		{"my-pkg-2.0-rc1", "my-pkg", "2.0-rc1"}, // version starts at first dash-digit
+		{"foo-1.2.3", "foo", "1.2.3"},
+	}
+	for _, c := range cases {
+		name, version := splitStoreName(c.in)
+		if name != c.name || version != c.version {
+			t.Errorf("splitStoreName(%q) = %q, %q; want %q, %q", c.in, name, version, c.name, c.version)
+		}
 	}
 }
 
