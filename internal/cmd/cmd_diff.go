@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -97,6 +98,7 @@ type diffPalette struct {
 	del   string
 	mod   string
 	dim   string
+	nix   string
 	reset string
 }
 
@@ -110,10 +112,11 @@ func newDiffPalette(env Env, config *Config) diffPalette {
 		return plainDiffPalette
 	}
 	return diffPalette{
-		add:   "\033[32m", // green
-		del:   errorColor, // red
-		mod:   "\033[33m", // yellow
-		dim:   "\033[2m",  // dim
+		add:   "\033[32m",               // green
+		del:   errorColor,               // red
+		mod:   "\033[33m",               // yellow
+		dim:   "\033[2m",                // dim
+		nix:   "\033[38;2;126;186;228m", // official Nix light blue #7EBAE4
 		reset: clearColor,
 	}
 }
@@ -274,9 +277,24 @@ func renderListEntry(b *strings.Builder, p diffPalette, sign, color, key string,
 	}
 	b.WriteString(p.paint(color, sign+key+" ("+strings.Join(counts, ", ")+")") + "\n")
 	for _, elem := range removed {
-		b.WriteString(p.paint(p.del, "  - ") + elem + "\n")
+		renderListElem(b, p, "-", p.del, elem)
 	}
 	for _, elem := range added {
-		b.WriteString(p.paint(p.add, "  + ") + elem + "\n")
+		renderListElem(b, p, "+", p.add, elem)
 	}
+}
+
+// nixStoreRe matches /nix/store/<32-char base32 digest>-<name> paths. The
+// digest uses the Nix base32 alphabet (no e, o, t, u).
+var nixStoreRe = regexp.MustCompile(`^(/nix/store/)([0-9abcdfghijklmnpqrsvwxyz]{32})(-.*)$`)
+
+// renderListElem writes one "  + elem" / "  - elem" line. Nix store paths get
+// the "/nix/store/" prefix in the official Nix color and the digest dimmed.
+func renderListElem(b *strings.Builder, p diffPalette, sign, color, elem string) {
+	prefix := p.paint(color, "  "+sign+" ")
+	if m := nixStoreRe.FindStringSubmatch(elem); m != nil {
+		b.WriteString(prefix + p.paint(p.nix, m[1]) + p.paint(p.dim, m[2]) + m[3] + "\n")
+		return
+	}
+	b.WriteString(prefix + elem + "\n")
 }

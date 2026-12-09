@@ -129,6 +129,30 @@ func TestRenderEnvDiffColor(t *testing.T) {
 	}
 }
 
+func TestRenderEnvDiffNixStore(t *testing.T) {
+	p := diffPalette{add: "\033[32m", del: "\033[31m", mod: "\033[33m", dim: "\033[2m", nix: "\033[38;2;126;186;228m", reset: "\033[0m"}
+	nixPath := "/nix/store/iqq9yz2yrcrzsn52h3vkkz72i92h1zds-go-1.26.8/bin"
+	e1 := Env{"PATH": "/usr/bin"}
+	e2 := Env{"PATH": "/usr/bin:" + nixPath}
+
+	got := renderEnvDiff(BuildEnvDiff(e1, e2), p)
+	want := "\033[33m~PATH (1 added)\033[0m\n" +
+		"\033[32m  + \033[0m" +
+		"\033[38;2;126;186;228m/nix/store/\033[0m" +
+		"\033[2miqq9yz2yrcrzsn52h3vkkz72i92h1zds\033[0m" +
+		"-go-1.26.8/bin\n"
+	if got != want {
+		t.Errorf("got:\n%q\nwant:\n%q", got, want)
+	}
+
+	// plain palette: no escapes, element rendered as-is
+	got = renderEnvDiff(BuildEnvDiff(e1, e2), plainDiffPalette)
+	want = "~PATH (1 added)\n  + " + nixPath + "\n"
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 func TestIsListVar(t *testing.T) {
 	for _, key := range []string{"PATH", "MANPATH", "CDPATH", "PYTHONPATH", "GOPATH"} {
 		if !isListVar(key) {
