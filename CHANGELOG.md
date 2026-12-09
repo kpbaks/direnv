@@ -1,3 +1,8 @@
+unreleased
+==========
+
+  * feat: add `direnv programs [--json]` to report the programs an .envrc adds to $PATH, marking those that shadow existing ones
+
 2.38.2 / 2026-10-10
 ==================
 

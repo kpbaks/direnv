@@ -151,6 +151,10 @@ Shows this help.
 Used to setup the shell hook.
 
 .TP
+\fBdirenv programs [--json]\fR
+Loads the .envrc or .env and reports the programs it makes available on $PATH. Executables that shadow an already available program of the same name are marked as such.
+
+.TP
 \fBdirenv prune\fR
 Removes old allowed files.
 

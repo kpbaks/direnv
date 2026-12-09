@@ -59,6 +59,7 @@ func init() {
 		CmdHelp,
 		CmdHook,
 		CmdPrune,
+		CmdPrograms,
 		CmdReload,
 		CmdStatus,
 		CmdStdlib,

@@ -159,6 +159,9 @@ COMMANDS
 `direnv hook SHELL`
 : Used to setup the shell hook.
 
+`direnv programs [--json]`
+: Loads the .envrc or .env and reports the programs it makes available on $PATH. Executables that shadow an already available program of the same name are marked as such.
+
 `direnv prune`
 : Removes old allowed files.
 
