@@ -1,11 +1,31 @@
 package cmd
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
+
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	prev := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = w
+	defer func() { os.Stdout = prev }()
+	fn()
+	_ = w.Close()
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
 
 func TestSplitPath(t *testing.T) {
 	tests := []struct {
@@ -142,5 +162,34 @@ func TestBuildPathReportNoChange(t *testing.T) {
 	report := buildPathReport("/rc/.envrc", "/a:/b", "/a:/b")
 	if len(report.Added) != 0 || len(report.Removed) != 0 {
 		t.Errorf("report = %+v, want no changes", report)
+	}
+}
+
+func TestPrintPathReportPlainColor(t *testing.T) {
+	report := pathReport{
+		RC: "/rc/.envrc",
+		Added: []addedDir{{
+			Dir: "/new",
+			Programs: []programEntry{
+				{Name: "foo", Path: "/new/foo", Dir: "/new", Shadows: "/old/foo"},
+				{Name: "bar", Path: "/new/bar", Dir: "/new"},
+			},
+		}},
+		Removed: []string{"/old"},
+	}
+
+	colored := captureStdout(t, func() { printPathReportPlain(report, true) })
+	for _, want := range []string{ansiBold, ansiGreen, ansiYellow, ansiRed, "(shadows /old/foo)"} {
+		if !strings.Contains(colored, want) {
+			t.Errorf("colored output missing %q:\n%s", want, colored)
+		}
+	}
+
+	plain := captureStdout(t, func() { printPathReportPlain(report, false) })
+	if strings.Contains(plain, "\033[") {
+		t.Errorf("plain output contains escape codes:\n%s", plain)
+	}
+	if !strings.Contains(plain, "+ /new") || !strings.Contains(plain, "- /old") {
+		t.Errorf("plain output missing entries:\n%s", plain)
 	}
 }

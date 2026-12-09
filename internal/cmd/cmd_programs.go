@@ -7,7 +7,24 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/mattn/go-isatty"
 )
+
+const (
+	ansiBold   = "\033[1m"
+	ansiDim    = "\033[2m"
+	ansiRed    = "\033[31m"
+	ansiGreen  = "\033[32m"
+	ansiYellow = "\033[33m"
+)
+
+func colorize(code, s string, enabled bool) string {
+	if !enabled {
+		return s
+	}
+	return code + s + clearColor
+}
 
 // CmdPrograms is `direnv programs [--json]`
 var CmdPrograms = &Cmd{
@@ -47,7 +64,8 @@ var CmdPrograms = &Cmd{
 			}
 			fmt.Println(string(out))
 		} else {
-			printPathReportPlain(report)
+			useColor := config.LogColor && isatty.IsTerminal(os.Stdout.Fd())
+			printPathReportPlain(report, useColor)
 		}
 		return nil
 	})),
@@ -100,24 +118,24 @@ func buildPathReport(rcPath, beforePath, afterPath string) pathReport {
 	return report
 }
 
-func printPathReportPlain(report pathReport) {
+func printPathReportPlain(report pathReport, useColor bool) {
 	if len(report.Added) == 0 && len(report.Removed) == 0 {
-		fmt.Printf("%s does not change $PATH\n", report.RC)
+		fmt.Printf("%s does not change $PATH\n", colorize(ansiDim, report.RC, useColor))
 		return
 	}
-	fmt.Printf("%s changes $PATH:\n", report.RC)
+	fmt.Printf("%s changes $PATH:\n", colorize(ansiBold, report.RC, useColor))
 	for _, ad := range report.Added {
-		fmt.Printf("  + %s\n", displayPathDir(ad.Dir))
+		fmt.Printf("  %s\n", colorize(ansiGreen, "+ "+displayPathDir(ad.Dir), useColor))
 		for _, p := range ad.Programs {
 			line := "    " + p.Name
 			if p.Shadows != "" {
-				line += fmt.Sprintf(" (shadows %s)", p.Shadows)
+				line += " " + colorize(ansiYellow, fmt.Sprintf("(shadows %s)", p.Shadows), useColor)
 			}
 			fmt.Println(line)
 		}
 	}
 	for _, dir := range report.Removed {
-		fmt.Printf("  - %s\n", displayPathDir(dir))
+		fmt.Printf("  %s\n", colorize(ansiRed, "- "+displayPathDir(dir), useColor))
 	}
 }
 
