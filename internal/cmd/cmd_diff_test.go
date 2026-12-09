@@ -154,7 +154,7 @@ func TestRenderEnvDiffNixStore(t *testing.T) {
 }
 
 func TestIsListVar(t *testing.T) {
-	for _, key := range []string{"PATH", "MANPATH", "CDPATH", "PYTHONPATH", "GOPATH"} {
+	for _, key := range []string{"PATH", "MANPATH", "CDPATH", "PYTHONPATH", "GOPATH", "RUBYLIB"} {
 		if !isListVar(key) {
 			t.Errorf("expected %s to be a list var", key)
 		}

@@ -128,10 +128,15 @@ func (p diffPalette) paint(color, s string) string {
 	return color + s + p.reset
 }
 
+// listVarNames is the explicit set of list vars whose names don't end in PATH.
+var listVarNames = map[string]bool{
+	"RUBYLIB": true,
+}
+
 // isListVar reports whether the env var holds a delimited list of paths rather
 // than a plain string.
 func isListVar(key string) bool {
-	return strings.HasSuffix(key, "PATH")
+	return strings.HasSuffix(key, "PATH") || listVarNames[key]
 }
 
 // listDelimiter returns the list separator for path-like env vars.
