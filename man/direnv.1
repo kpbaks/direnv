@@ -127,6 +127,10 @@ Grants direnv permission to load the given .envrc or .env file.
 Revokes the authorization of a given .envrc or .env file.
 
 .TP
+\fBdirenv diff [PATH]\fR
+Shows a human-readable diff of the environment variables that the first .envrc or .env found in PATH (or the current directory) would set, compared to the environment without it. Additions (\fB+KEY=value\fR), removals (\fB-KEY=value\fR) and modifications (\fB~KEY\fR with \fB- old\fR / \fB+ new\fR lines) are shown. Path-like variables (names ending in \fBPATH\fR) are split on the list delimiter and rendered element by element under a summary line like \fB~PATH (2 added, 1 removed)\fR\&. A \fB\&.env\fR file is diffed even when it has not been allowed, because it is parsed and never executed; a \fB\&.envrc\fR requires \fBdirenv allow\fR\&. Output is colored when stdout is a terminal, unless \fBNO_COLOR\fR is set or \fBTERM=dumb\fR\&.
+
+.TP
 \fBdirenv edit [PATH_TO_RC]\fR
 Opens PATH_TO_RC or the current .envrc or .env into an $EDITOR and allow the file to be loaded afterwards.
 

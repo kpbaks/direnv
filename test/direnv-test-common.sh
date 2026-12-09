@@ -479,3 +479,35 @@ test_start "require-allowed"
   echo "$ORIG_CONTENT" > config.toml
   direnv allow
 test_stop
+
+test_start diff isolated
+  # a .envrc that is not allowed must fail
+  direnv deny
+  if direnv diff >/dev/null 2>&1; then
+    echo "FAILED: direnv diff succeeded on a denied .envrc"
+    exit 1
+  fi
+
+  direnv allow
+  export DIFF_REMOVED=removed_value
+  export DIFF_MODIFIED=original_value
+  direnv_eval
+  test_eq "$DIFF_ADDED" "added_value"
+
+  out=$(direnv diff)
+  expected='+DIFF_ADDED=added_value
+~DIFF_MODIFIED
+  - original_value
+  + modified_value
+-DIFF_REMOVED=removed_value
+~PATH (1 added)
+  + /diff-test-bin'
+  test_eq "$out" "$expected"
+test_stop
+
+test_start diff-env isolated
+  printf '[global]\nload_dotenv = true\n' > "${XDG_CONFIG_HOME}/direnv/direnv.toml"
+  # a .env file is parsed, never executed: safe to diff even when not allowed
+  out=$(direnv diff)
+  test_eq "$out" '+DIFF_ENV_VAR=hello'
+test_stop

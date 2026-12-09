@@ -50,6 +50,7 @@ func init() {
 		CmdShowDump,
 		CmdCheckRequired,
 		CmdDeny,
+		CmdDiff,
 		CmdDotEnv,
 		CmdDump,
 		CmdEdit,

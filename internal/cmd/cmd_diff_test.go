@@ -1,0 +1,175 @@
+package cmd
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestRenderEnvDiff(t *testing.T) {
+	e1 := Env{
+		"FOO":      "old",
+		"GONE":     "bye",
+		"PATH":     "/a:/b:/c",
+		"MULTI":    "l1\nl2",
+		"SAME":     "same",
+		"DIRENV_X": "internal",
+		"OLDPWD":   "/ignored",
+	}
+	e2 := Env{
+		"FOO":      "new",
+		"NEW":      "hi",
+		"PATH":     "/x:/a:/b",
+		"MULTI":    "l1\nl2",
+		"SAME":     "same",
+		"DIRENV_X": "internal2",
+	}
+
+	diff := BuildEnvDiff(e1, e2)
+	got := renderEnvDiff(diff, plainDiffPalette)
+	want := `~FOO
+  - old
+  + new
+-GONE=bye
++NEW=hi
+~PATH (1 added, 1 removed)
+  - /c
+  + /x
+`
+	if got != want {
+		t.Errorf("renderEnvDiff mismatch:\ngot:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestRenderEnvDiffAddedAndRemovedListVar(t *testing.T) {
+	e1 := Env{"PATH": "/a:/b"}
+	e2 := Env{"PATH": "/a:/b", "MANPATH": "/man:/doc"}
+
+	diff := BuildEnvDiff(e1, e2)
+	got := renderEnvDiff(diff, plainDiffPalette)
+	want := `+MANPATH (2 added)
+  + /man
+  + /doc
+`
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+
+	diff = BuildEnvDiff(e2, e1)
+	got = renderEnvDiff(diff, plainDiffPalette)
+	want = `-MANPATH (2 removed)
+  - /man
+  - /doc
+`
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestRenderEnvDiffMultiLine(t *testing.T) {
+	e1 := Env{"CERT": "old1\nold2"}
+	e2 := Env{"CERT": "new1"}
+
+	got := renderEnvDiff(BuildEnvDiff(e1, e2), plainDiffPalette)
+	want := `~CERT
+  - old1
+  - old2
+  + new1
+`
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+
+	got = renderEnvDiff(BuildEnvDiff(Env{}, e2), plainDiffPalette)
+	want = `+CERT=new1
+`
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestRenderEnvDiffReorderedListFallsBackToPlain(t *testing.T) {
+	e1 := Env{"PATH": "/a:/b"}
+	e2 := Env{"PATH": "/b:/a"}
+
+	got := renderEnvDiff(BuildEnvDiff(e1, e2), plainDiffPalette)
+	want := `~PATH
+  - /a:/b
+  + /b:/a
+`
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestRenderEnvDiffEmpty(t *testing.T) {
+	if got := renderEnvDiff(NewEnvDiff(), plainDiffPalette); got != "" {
+		t.Errorf("expected empty output, got %q", got)
+	}
+}
+
+func TestRenderEnvDiffColor(t *testing.T) {
+	p := diffPalette{add: "\033[32m", del: "\033[31m", mod: "\033[33m", reset: "\033[0m"}
+	e1 := Env{"FOO": "old"}
+	e2 := Env{"FOO": "new", "NEW": "hi"}
+
+	got := renderEnvDiff(BuildEnvDiff(e1, e2), p)
+	if !strings.Contains(got, "\033[33m~FOO\033[0m") {
+		t.Errorf("missing yellow header in %q", got)
+	}
+	if !strings.Contains(got, "\033[31m  - old\033[0m") {
+		t.Errorf("missing red old line in %q", got)
+	}
+	if !strings.Contains(got, "\033[32m+NEW=hi\033[0m") {
+		t.Errorf("missing green added line in %q", got)
+	}
+}
+
+func TestIsListVar(t *testing.T) {
+	for _, key := range []string{"PATH", "MANPATH", "CDPATH", "PYTHONPATH", "GOPATH"} {
+		if !isListVar(key) {
+			t.Errorf("expected %s to be a list var", key)
+		}
+	}
+	for _, key := range []string{"HOME", "EDITOR", "PATHO", "PATHOS"} {
+		if isListVar(key) {
+			t.Errorf("expected %s to not be a list var", key)
+		}
+	}
+}
+
+func TestDiffList(t *testing.T) {
+	added, removed := diffList([]string{"/a", "/b", "/c"}, []string{"/c", "/d", "/a"})
+	if strings.Join(added, ",") != "/d" || strings.Join(removed, ",") != "/b" {
+		t.Errorf("got added=%v removed=%v", added, removed)
+	}
+}
+
+func TestSplitList(t *testing.T) {
+	got := splitList("/a::/b:", ':')
+	if strings.Join(got, ",") != "/a,/b" {
+		t.Errorf("got %v", got)
+	}
+}
+
+func TestLoadDotenvFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".env")
+	content := "# comment\nFOO=bar\nexport BAZ=\"qux quux\"\n"
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	base := Env{"FOO": "old", "KEEP": "1"}
+	loaded, err := loadDotenvFile(path, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded["FOO"] != "bar" || loaded["BAZ"] != "qux quux" || loaded["KEEP"] != "1" {
+		t.Errorf("unexpected loaded env: %v", loaded)
+	}
+	if base["FOO"] != "old" {
+		t.Errorf("base env was mutated: %v", base)
+	}
+}
