@@ -110,19 +110,22 @@ func TestRenderEnvDiffEmpty(t *testing.T) {
 }
 
 func TestRenderEnvDiffColor(t *testing.T) {
-	p := diffPalette{add: "\033[32m", del: "\033[31m", mod: "\033[33m", reset: "\033[0m"}
+	p := diffPalette{add: "\033[32m", del: "\033[31m", mod: "\033[33m", dim: "\033[2m", reset: "\033[0m"}
 	e1 := Env{"FOO": "old"}
-	e2 := Env{"FOO": "new", "NEW": "hi"}
+	e2 := Env{"FOO": "new", "NEW": "hi", "EMPTY": ""}
 
 	got := renderEnvDiff(BuildEnvDiff(e1, e2), p)
 	if !strings.Contains(got, "\033[33m~FOO\033[0m") {
 		t.Errorf("missing yellow header in %q", got)
 	}
-	if !strings.Contains(got, "\033[31m  - old\033[0m") {
-		t.Errorf("missing red old line in %q", got)
+	if !strings.Contains(got, "\033[31m  - \033[0mold") {
+		t.Errorf("missing red marker with plain value in %q", got)
 	}
-	if !strings.Contains(got, "\033[32m+NEW=hi\033[0m") {
-		t.Errorf("missing green added line in %q", got)
+	if !strings.Contains(got, "\033[32m+NEW=\033[0mhi") {
+		t.Errorf("missing green key with plain value in %q", got)
+	}
+	if !strings.Contains(got, "\033[2m+EMPTY=\033[0m") {
+		t.Errorf("missing dim empty-value entry in %q", got)
 	}
 }
 

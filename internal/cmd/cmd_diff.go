@@ -96,6 +96,7 @@ type diffPalette struct {
 	add   string
 	del   string
 	mod   string
+	dim   string
 	reset string
 }
 
@@ -112,6 +113,7 @@ func newDiffPalette(env Env, config *Config) diffPalette {
 		add:   "\033[32m", // green
 		del:   errorColor, // red
 		mod:   "\033[33m", // yellow
+		dim:   "\033[2m",  // dim
 		reset: clearColor,
 	}
 }
@@ -222,25 +224,41 @@ func renderEnvDiff(diff *EnvDiff, p diffPalette) string {
 	return b.String()
 }
 
-// renderValueEntry writes "+KEY=value" or "-KEY=value". Multi-line values get
-// indented continuation lines.
+// renderValueEntry writes "+KEY=value" or "-KEY=value". The sign, key and "="
+// are colored, the value keeps the default terminal color. Multi-line values
+// get indented continuation lines.
 func renderValueEntry(b *strings.Builder, p diffPalette, sign, color, key, value string) {
+	if value == "" {
+		color = p.dim
+	}
 	lines := strings.Split(value, "\n")
-	b.WriteString(p.paint(color, sign+key+"="+lines[0]) + "\n")
+	b.WriteString(p.paint(color, sign+key+"=") + lines[0] + "\n")
 	for _, line := range lines[1:] {
-		b.WriteString(p.paint(color, "  "+sign+" "+line) + "\n")
+		c := color
+		if line == "" {
+			c = p.dim
+		}
+		b.WriteString(p.paint(c, "  "+sign+" ") + line + "\n")
 	}
 }
 
 // renderModifiedEntry writes a "~KEY" header followed by indented "- old" and
-// "+ new" lines.
+// "+ new" lines. Only the markers are colored, values keep the default color.
 func renderModifiedEntry(b *strings.Builder, p diffPalette, key, oldVal, newVal string) {
 	b.WriteString(p.paint(p.mod, "~"+key) + "\n")
 	for _, line := range strings.Split(oldVal, "\n") {
-		b.WriteString(p.paint(p.del, "  - "+line) + "\n")
+		c := p.del
+		if line == "" {
+			c = p.dim
+		}
+		b.WriteString(p.paint(c, "  - ") + line + "\n")
 	}
 	for _, line := range strings.Split(newVal, "\n") {
-		b.WriteString(p.paint(p.add, "  + "+line) + "\n")
+		c := p.add
+		if line == "" {
+			c = p.dim
+		}
+		b.WriteString(p.paint(c, "  + ") + line + "\n")
 	}
 }
 
@@ -256,9 +274,9 @@ func renderListEntry(b *strings.Builder, p diffPalette, sign, color, key string,
 	}
 	b.WriteString(p.paint(color, sign+key+" ("+strings.Join(counts, ", ")+")") + "\n")
 	for _, elem := range removed {
-		b.WriteString(p.paint(p.del, "  - "+elem) + "\n")
+		b.WriteString(p.paint(p.del, "  - ") + elem + "\n")
 	}
 	for _, elem := range added {
-		b.WriteString(p.paint(p.add, "  + "+elem) + "\n")
+		b.WriteString(p.paint(p.add, "  + ") + elem + "\n")
 	}
 }
