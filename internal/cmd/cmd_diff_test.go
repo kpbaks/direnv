@@ -153,8 +153,38 @@ func TestRenderEnvDiffNixStore(t *testing.T) {
 	}
 }
 
+func TestRenderEnvDiffSpaceDelimitedInputs(t *testing.T) {
+	pkgA := "/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-pkg-a"
+	pkgB := "/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-pkg-b"
+	pkgC := "/nix/store/cccccccccccccccccccccccccccccccc-pkg-c"
+	e1 := Env{"nativeBuildInputs": pkgA + " " + pkgB}
+	e2 := Env{"nativeBuildInputs": pkgC + " " + pkgB}
+
+	got := renderEnvDiff(BuildEnvDiff(e1, e2), plainDiffPalette)
+	want := `~nativeBuildInputs (1 added, 1 removed)
+  - ` + pkgA + `
+  + ` + pkgC + `
+`
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+
+	if d := listDelimiterFor("nativeBuildInputs"); d != ' ' {
+		t.Errorf("expected space delimiter for nativeBuildInputs, got %q", d)
+	}
+	if d := listDelimiterFor("PATH"); d != ':' {
+		t.Errorf("expected ':' delimiter for PATH, got %q", d)
+	}
+}
+
 func TestIsListVar(t *testing.T) {
-	for _, key := range []string{"PATH", "MANPATH", "CDPATH", "PYTHONPATH", "GOPATH", "RUBYLIB"} {
+	for _, key := range []string{
+		"PATH", "MANPATH", "CDPATH", "PYTHONPATH", "GOPATH", "RUBYLIB",
+		"buildInputs", "nativeBuildInputs", "propagatedBuildInputs", "propagatedNativeBuildInputs",
+		"depsBuildBuild", "depsBuildTarget", "depsHostHost", "depsTargetTarget",
+		"depsBuildBuildPropagated", "depsBuildTargetPropagated", "depsHostHostPropagated", "depsTargetTargetPropagated",
+		"checkInputs", "installCheckInputs", "nativeCheckInputs", "nativeInstallCheckInputs",
+	} {
 		if !isListVar(key) {
 			t.Errorf("expected %s to be a list var", key)
 		}

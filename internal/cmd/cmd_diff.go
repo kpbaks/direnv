@@ -133,10 +133,32 @@ var listVarNames = map[string]bool{
 	"RUBYLIB": true,
 }
 
+// nixInputsVars are the dependency-list attributes that nixpkgs' mkDerivation
+// (pkgs/stdenv/generic/make-derivation.nix) exports as space-delimited lists
+// of store paths.
+var nixInputsVars = map[string]bool{
+	"buildInputs":                 true,
+	"nativeBuildInputs":           true,
+	"propagatedBuildInputs":       true,
+	"propagatedNativeBuildInputs": true,
+	"depsBuildBuild":              true,
+	"depsBuildBuildPropagated":    true,
+	"depsBuildTarget":             true,
+	"depsBuildTargetPropagated":   true,
+	"depsHostHost":                true,
+	"depsHostHostPropagated":      true,
+	"depsTargetTarget":            true,
+	"depsTargetTargetPropagated":  true,
+	"checkInputs":                 true,
+	"installCheckInputs":          true,
+	"nativeCheckInputs":           true,
+	"nativeInstallCheckInputs":    true,
+}
+
 // isListVar reports whether the env var holds a delimited list of paths rather
 // than a plain string.
 func isListVar(key string) bool {
-	return strings.HasSuffix(key, "PATH") || listVarNames[key]
+	return strings.HasSuffix(key, "PATH") || listVarNames[key] || nixInputsVars[key]
 }
 
 // listDelimiter returns the list separator for path-like env vars.
@@ -145,6 +167,15 @@ func listDelimiter() byte {
 		return ';'
 	}
 	return ':'
+}
+
+// listDelimiterFor returns the list separator for a list var: space for Nix
+// *Inputs vars, the OS path separator otherwise.
+func listDelimiterFor(key string) byte {
+	if nixInputsVars[key] {
+		return ' '
+	}
+	return listDelimiter()
 }
 
 func splitList(value string, delim byte) []string {
@@ -197,13 +228,13 @@ func renderEnvDiff(diff *EnvDiff, p diffPalette) string {
 	}
 	sort.Strings(keys)
 
-	delim := listDelimiter()
 	var b strings.Builder
 	for _, key := range keys {
 		oldVal, inPrev := diff.Prev[key]
 		newVal, inNext := diff.Next[key]
 
 		if isListVar(key) {
+			delim := listDelimiterFor(key)
 			added, removed := diffList(splitList(oldVal, delim), splitList(newVal, delim))
 			if inPrev && inNext && len(added) == 0 && len(removed) == 0 {
 				// same elements, only reordered or differently delimited
